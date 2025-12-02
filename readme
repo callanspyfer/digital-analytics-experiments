@@ -1,259 +1,85 @@
-"""
-ab_test_stats.py
+<?php
+/**
+ * GA4 Event Helper
+ *
+ * Simple helper to standardize GA4 event tracking attributes
+ * on buttons and links inside a PHP / WordPress environment.
+ *
+ * Usage:
+ *   <a href="/demo" <?php echo qm_ga4_event_attrs('request_demo', 'nav', 'header'); ?>>
+ *     Request a demo
+ *   </a>
+ */
 
-Simple A/B test analyzer for digital experiments.
+if (!function_exists('qm_ga4_event_attrs')) {
+    /**
+     * Output GA4 event data attributes for HTML elements.
+     *
+     * @param string $event_name
+     * @param string $category
+     * @param string $location
+     * @param array  $extra
+     * @return string
+     */
+    function qm_ga4_event_attrs($event_name, $category = 'interaction', $location = 'unknown', $extra = [])
+    {
+        $attrs = [
+            'data-ga4-event'     => $event_name,
+            'data-ga4-category'  => $category,
+            'data-ga4-location'  => $location,
+        ];
 
-Reads a CSV with at least these columns:
-- variant (e.g. "A" or "B")
-- converted (1 for converted, 0 for not converted)
+        foreach ($extra as $key => $value) {
+            $attrs['data-ga4-' . $key] = $value;
+        }
 
-Example:
-    python ab_test_stats.py --csv ab_test_data.csv --control A --variant B
-"""
+        $html = '';
+        foreach ($attrs as $attr => $value) {
+            $html .= sprintf(' %s="%s"', esc_attr($attr), esc_attr($value));
+        }
 
-import argparse
-import csv
-import math
-from collections import Counter, defaultdict
-
-
-def read_ab_data(csv_path, variant_col="variant", converted_col="converted"):
-    counts = defaultdict(lambda: {"conversions": 0, "total": 0})
-
-    with open(csv_path, "r", encoding="utf-8") as f:
-        reader = csv.DictReader(f)
-        for row in reader:
-            variant = row[variant_col].strip()
-            try:
-                converted = int(row[converted_col])
-            except (ValueError, TypeError):
-                continue
-
-            counts[variant]["total"] += 1
-            counts[variant]["conversions"] += 1 if converted == 1 else 0
-
-    return counts
-
-
-def z_test(p1, n1, p2, n2):
-    """
-    Two proportion z test for conversion rates.
-    p1, p2: conversion rates
-    n1, n2: sample sizes
-    Returns z score.
-    """
-    p_pool = (p1 * n1 + p2 * n2) / (n1 + n2)
-    se = math.sqrt(p_pool * (1 - p_pool) * (1 / n1 + 1 / n2))
-    if se == 0:
-        return 0.0
-    return (p2 - p1) / se
-
-
-def p_value_from_z(z):
-    """
-    Two tailed p value from z score using error function.
-    No external dependencies.
-    """
-    # CDF of standard normal
-    cdf = 0.5 * (1 + math.erf(z / math.sqrt(2)))
-    # Two tailed
-    return 2 * (1 - cdf)
-
-
-def format_pct(x):
-    return f"{x * 100:.2f}%"
-
-
-def analyze_ab(csv_path, control_variant, test_variant):
-    data = read_ab_data(csv_path)
-
-    if control_variant not in data or test_variant not in data:
-        raise ValueError(
-            f"Missing variant data. Found variants: {list(data.keys())}"
-        )
-
-    control = data[control_variant]
-    test = data[test_variant]
-
-    c_conv = control["conversions"]
-    c_total = control["total"]
-    t_conv = test["conversions"]
-    t_total = test["total"]
-
-    if c_total == 0 or t_total == 0:
-        raise ValueError("Zero sample size for one of the variants")
-
-    c_rate = c_conv / c_total
-    t_rate = t_conv / t_total
-    lift = (t_rate - c_rate) / c_rate if c_rate > 0 else 0.0
-
-    z = z_test(c_rate, c_total, t_rate, t_total)
-    p_val = p_value_from_z(abs(z))
-
-    result = {
-        "control_variant": control_variant,
-        "test_variant": test_variant,
-        "control_conversions": c_conv,
-        "control_total": c_total,
-        "control_rate": c_rate,
-        "test_conversions": t_conv,
-        "test_total": t_total,
-        "test_rate": t_rate,
-        "absolute_diff": t_rate - c_rate,
-        "relative_lift": lift,
-        "z_score": z,
-        "p_value": p_val,
+        return trim($html);
     }
-    return result
+}
+?>
+<script>
+  document.addEventListener('click', function (event) {
+    var target = event.target;
 
+    // Climb up a bit in case the click target is a child element
+    for (var i = 0; i < 3 && target; i++) {
+      if (target.hasAttribute('data-ga4-event')) break;
+      target = target.parentElement;
+    }
 
-def main():
-    parser = argparse.ArgumentParser(description="A/B test stats calculator")
-    parser.add_argument("--csv", required=True, help="Path to CSV file")
-    parser.add_argument("--control", required=True, help="Control variant label")
-    parser.add_argument("--variant", required=True, help="Test variant label")
-    parser.add_argument(
-        "--variant-col",
-        default="variant",
-        help="Column name for variant label (default: variant)",
-    )
-    parser.add_argument(
-        "--converted-col",
-        default="converted",
-        help="Column name for conversion flag (default: converted)",
-    )
+    if (!target || !target.hasAttribute('data-ga4-event')) return;
 
-    args = parser.parse_args()
+    var eventName = target.getAttribute('data-ga4-event');
+    var category  = target.getAttribute('data-ga4-category') || 'interaction';
+    var location  = target.getAttribute('data-ga4-location') || 'unknown';
 
-    result = analyze_ab(
-        csv_path=args.csv,
-        control_variant=args.control,
-        test_variant=args.variant,
-    )
+    var params = {
+      event_category: category,
+      event_label: location
+    };
 
-    print("\nA/B Test Summary")
-    print("----------------")
-    print(f"Control variant: {result['control_variant']}")
-    print(f"Test variant:    {result['test_variant']}\n")
+    Array.prototype.slice.call(target.attributes).forEach(function (attr) {
+      if (attr.name.indexOf('data-ga4-') === 0 &&
+          ['data-ga4-event', 'data-ga4-category', 'data-ga4-location'].indexOf(attr.name) === -1) {
+        var key = attr.name.replace('data-ga4-', '');
+        params[key] = attr.value;
+      }
+    });
 
-    print("Control:")
-    print(
-        f"  {result['control_conversions']} / {result['control_total']} "
-        f"({format_pct(result['control_rate'])})"
-    )
-
-    print("Test:")
-    print(
-        f"  {result['test_conversions']} / {result['test_total']} "
-        f"({format_pct(result['test_rate'])})"
-    )
-
-    print("\nDifference:")
-    print(f"  Absolute: {format_pct(result['absolute_diff'])}")
-    print(f"  Lift:     {format_pct(result['relative_lift']) if result['relative_lift'] else 'n/a'}")
-
-    print("\nSignificance:")
-    print(f"  z score: {result['z_score']:.3f}")
-    print(f"  p value: {result['p_value']:.4f}")
-    print("  (p < 0.05 is commonly used as a significance threshold)\n")
-
-
-if __name__ == "__main__":
-    main()
-
-"""
-ga4_channel_summary.py
-
-Quick GA4 channel summary from a CSV export.
-
-Expected columns:
-- session_id (or equivalent)
-- default_channel_group (or traffic_channel)
-- event_name
-- event_value (optional)
-
-This is intentionally simple and focused on showing how I think about
-GA4-based performance analysis in a B2B context.
-
-Example:
-    python ga4_channel_summary.py --csv ga4_export.csv --conversion_event generate_lead
-"""
-
-import argparse
-import csv
-from collections import defaultdict
-
-
-def read_ga4_data(csv_path, channel_col, event_col, conversion_event):
-    stats = defaultdict(lambda: {"sessions": set(), "conversions": 0})
-
-    with open(csv_path, "r", encoding="utf-8") as f:
-        reader = csv.DictReader(f)
-        for row in reader:
-            channel = row[channel_col].strip() or "Unassigned"
-            event_name = row[event_col].strip()
-            session_id = row.get("session_id") or row.get("ga_session_id") or row.get("user_pseudo_id")
-
-            if session_id:
-                stats[channel]["sessions"].add(session_id)
-
-            if event_name == conversion_event:
-                stats[channel]["conversions"] += 1
-
-    return stats
-
-
-def print_summary(stats, conversion_event):
-    print("\nGA4 Channel Summary")
-    print("-------------------")
-    print(f"Conversion event: {conversion_event}\n")
-    print(f"{'Channel':30} {'Sessions':>10} {'Conversions':>12} {'Conv Rate':>12}")
-    print("-" * 70)
-
-    for channel, data in sorted(
-        stats.items(), key=lambda x: len(x[1]["sessions"]), reverse=True
-    ):
-        sessions = len(data["sessions"])
-        conversions = data["conversions"]
-        conv_rate = conversions / sessions if sessions > 0 else 0
-        print(
-            f"{channel:30} {sessions:10d} {conversions:12d} {conv_rate * 100:11.2f}%"
-        )
-
-    print("")
-
-
-def main():
-    parser = argparse.ArgumentParser(description="GA4 channel summary")
-    parser.add_argument("--csv", required=True, help="Path to GA4 CSV export")
-    parser.add_argument(
-        "--channel-col",
-        default="default_channel_group",
-        help="Column used for channel grouping",
-    )
-    parser.add_argument(
-        "--event-col",
-        default="event_name",
-        help="Column that contains event names",
-    )
-    parser.add_argument(
-        "--conversion_event",
-        required=True,
-        help="Name of the conversion event (e.g. generate_lead)",
-    )
-
-    args = parser.parse_args()
-
-    stats = read_ga4_data(
-        csv_path=args.csv,
-        channel_col=args.channel_col,
-        event_col=args.event_col,
-        conversion_event=args.conversion_event,
-    )
-
-    print_summary(stats, args.conversion_event)
-
-
-if __name__ == "__main__":
-    main()
-"""
+    if (typeof gtag === 'function') {
+      gtag('event', eventName, params);
+    } else if (window.dataLayer) {
+      window.dataLayer.push({
+        event: eventName,
+        event_category: category,
+        event_label: location,
+        ...params
+      });
+    }
+  });
+</script>
