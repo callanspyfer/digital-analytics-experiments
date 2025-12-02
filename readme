@@ -173,7 +173,7 @@ Expected columns:
 - event_value (optional)
 
 This is intentionally simple and focused on showing how I think about
-GA4 based performance analysis in a B2B context.
+GA4-based performance analysis in a B2B context.
 
 Example:
     python ga4_channel_summary.py --csv ga4_export.csv --conversion_event generate_lead
@@ -256,3 +256,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+"""
